@@ -1,5 +1,6 @@
 public class Team
 {
+    public static LeagueConfig config;
     private String name;
     private final double initialElo;
     private double currentElo;
@@ -142,18 +143,13 @@ public class Team
         return points;
     }
 
-    public void updateElo(double odds, double result)
-    {
-        currentElo += 5.0 * (result - odds);
-        if (currentElo < 0)
-        {
-            currentElo = 0;
-        }
-        if (currentElo > 100)
-        {
-            currentElo = 100;
-        }
-    }
+    public void updateElo(double change)
+{
+    currentElo += change;
+    if (currentElo < 0) currentElo = 0;
+    if (currentElo > 100) currentElo = 100;
+}
+
 
 
     public void addChampionship()
