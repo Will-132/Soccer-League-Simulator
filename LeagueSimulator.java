@@ -2,12 +2,25 @@ import java.util.*;
 
 public class LeagueSimulator
 {
-    
-    public static LeagueSimulator getTeamsFromUser(Scanner scanner)
+    private LeagueConfig config;
+    private List<Team> teams;
+    private int matchesPerOpponent;
+    private int playoffSpots;
+    private int relegationSpots;
+
+    public LeagueSimulator(List<Team> teams, int matchesPerOpponent, int playoffSpots, int relegationSpots, LeagueConfig config)
+    {
+        this.teams = teams;
+        this.matchesPerOpponent = matchesPerOpponent;
+        this.playoffSpots = playoffSpots;
+        this.relegationSpots = relegationSpots;
+        this.config = config;
+    }
+
+
+    public static LeagueSimulator getTeamsFromUser(Scanner scanner, LeagueConfig config)
     {
          List<Team> teams = new ArrayList<>();
-
-        
         
         System.out.println("How many teams are in your league?");
         int numTeams = scanner.nextInt();
@@ -49,32 +62,9 @@ public class LeagueSimulator
             System.out.println();
             teams.add(new Team(name, elo));
             
-            
-            
         }
-        return new LeagueSimulator(teams, matchesPerOpponent, playoffSpots, relegationSpots);
-        
+        return new LeagueSimulator(teams, matchesPerOpponent, playoffSpots, relegationSpots, config);
     }
-
-
-
-    
-
-    private List<Team> teams;
-    private int matchesPerOpponent;
-    private int playoffSpots;
-    private int relegationSpots;
-
-    public LeagueSimulator(List<Team> teams, int matchesPerOpponent, int playoffSpots, int relegationSpots)
-    {
-        this.teams = teams;
-        this.matchesPerOpponent = matchesPerOpponent;
-        this.playoffSpots = playoffSpots;
-        this.relegationSpots = relegationSpots;
-    }
-
-
-    
 
 
     public void simulateSeason()
@@ -93,19 +83,29 @@ public class LeagueSimulator
                     Team teamA = teams.get(i);
                     Team teamB = teams.get(j);
 
-                    double[] ls = Maths.lambdas(teamA.getCurrentElo(), teamB.getCurrentElo());
+                    boolean aHome;                                   
+                    if (matchesPerOpponent == 1)                    
+                    {
+                        aHome = ((i + j) % 2 == 0);
+                    }
+                    else
+                    {
+                        aHome = ((round + i + j) % 2 == 0);
+                    }
 
-
+                    double effA = teamA.getCurrentElo() + (aHome ? config.homeEloBonus : 0);
                     
+                    double effB = teamB.getCurrentElo() + (aHome ? 0 : config.homeEloBonus);
 
-                    int goalsA = Maths.poissonGoals(ls[0]);
-                    int goalsB = Maths.poissonGoals(ls[1]);
-               
+                    double[] eg = config.expectedGoals(effA, effB, false);
+                    int goalsA = Maths.poissonGoals(eg[0]);
+                    int goalsB = Maths.poissonGoals(eg[1]);
+
                     teamA.match(goalsA, goalsB);
                     teamB.match(goalsB, goalsA);
                 
-                    double expectedA = Maths.odds(teamA.getCurrentElo(), teamB.getCurrentElo());
-                    double expectedB = Maths.odds(teamB.getCurrentElo(), teamA.getCurrentElo());
+                    double expectedA = config.odds(effA, effB);
+                    double expectedB = config.odds(effB, effA);
 
 
                     double actualA = 0;
@@ -136,8 +136,9 @@ public class LeagueSimulator
                         actualB = 0.0;
                     }
 
-                    teamA.updateElo((expectedA), actualA);
-                    teamB.updateElo((expectedB), actualB);
+                    teamA.updateElo(config.eloChange(expectedA, actualA));
+                    teamB.updateElo(config.eloChange(expectedB, actualB));
+
                     
                 }
             }
@@ -247,12 +248,11 @@ public class LeagueSimulator
 
    
     
-    public static void run1v1(Team teamA, Team teamB, int numGames)
+    public static void run1v1(Team teamA, Team teamB, int numGames, LeagueConfig config)
     {
         
-        System.out.println(teamA.getName() + " vs " + teamB.getName());
+        System.out.println(teamA.getName() + " (Home) vs " + teamB.getName() + " (Away)");
 
-        
         
         int winsA = 0;
         int winsB = 0;
@@ -263,9 +263,10 @@ public class LeagueSimulator
         
         for (int i = 0; i < numGames; i++)
         {
-            double[] ls = Maths.lambdas(teamA.getInitialElo(), teamB.getInitialElo());
-            int goalsA = Maths.poissonGoals(ls[0]);
-            int goalsB = Maths.poissonGoals(ls[1]);
+            double[] eg = config.expectedGoals(teamA.getInitialElo(), teamB.getInitialElo(), true);
+        
+            int goalsA = Maths.poissonGoals(eg[0]);
+            int goalsB = Maths.poissonGoals(eg[1]);
         
             totalGoalsA += goalsA;
             totalGoalsB += goalsB;
@@ -286,15 +287,15 @@ public class LeagueSimulator
         totalGoalsA * 1.0 / numGames, totalGoalsB * 1.0 / numGames);     
     }
 
-    public static void runMatchupMode(Scanner scanner)
+    public static void runMatchupMode(Scanner scanner, LeagueConfig config)
     {
-        System.out.println("\nFirst team's name: ");
+        System.out.println("\nHome team's name: ");
         String nameA = scanner.nextLine().trim();
 
         System.out.println(nameA + "'s elo (0-100): ");
         double eloA = scanner.nextDouble();
-        
         scanner.nextLine();
+
         while (!(eloA <= 100 && eloA >= 0))
         {
             System.out.println("Invalid — enter " + nameA + "'s elo (0-100): ");
@@ -303,12 +304,13 @@ public class LeagueSimulator
         }
         System.out.println();
 
-        System.out.println("Second team's name: ");
+        System.out.println("Away team's name: ");
         String nameB = scanner.nextLine().trim();
 
         System.out.println(nameB + "'s elo (0-100): ");
         double eloB = scanner.nextDouble();
         scanner.nextLine();
+
         while (!(eloB <= 100 && eloB >= 0))
         {
             System.out.println("Invalid — enter " + nameB + "'s elo (0-100): ");
@@ -321,10 +323,17 @@ public class LeagueSimulator
         int games = scanner.nextInt();
         System.out.println();
 
+        while (games <= 0)
+            {
+                System.out.println("How many times should they play? (1 or more)");
+                games = scanner.nextInt();
+            }
+            
+
         Team teamA = new Team(nameA, eloA);
         Team teamB = new Team(nameB, eloB);
 
-        run1v1(teamA, teamB, games);
+        run1v1(teamA, teamB, games, config);
     }
 
 
